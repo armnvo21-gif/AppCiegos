@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guía de Movilidad Accesible</title>
+    <style>
+        :root {
+            --bg: #000000;
+            --accent: #ffff00; /* Alto contraste para baja visión */
+            --text: #ffffff;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: sans-serif;
+            overflow: hidden;
+        }
+
+        .screen {
+            display: none;
+            height: 100vh;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .active { display: flex; }
+
+        /* Botones gigantes para facilitar el tacto */
+        .btn-main {
+            width: 100%;
+            height: 40%;
+            background-color: var(--accent);
+            color: #000;
+            border: none;
+            font-size: 2rem;
+            font-weight: bold;
+            margin: 10px 0;
+            border-radius: 15px;
+            text-transform: uppercase;
+        }
+
+        #camera-feed {
+            width: 100%;
+            height: 60%;
+            background: #333;
+            border: 2px solid var(--accent);
+            object-fit: cover;
+        }
+
+        .info-panel {
+            padding: 20px;
+            font-size: 1.5rem;
+        }
+
+        .hidden-label { position: absolute; left: -10000px; }
+    </style>
+</head>
+<body>
+
+    <section id="screen-login" class="screen active">
+        <h1 class="hidden-label">Inicio de sesión</h1>
+        <button class="btn-main" onclick="handleAuth('Registro')">Registrarse</button>
+        <button class="btn-main" onclick="handleAuth('Login')">Iniciar Sesión</button>
+    </section>
+
+    <section id="screen-destination" class="screen">
+        <div class="info-panel">
+            <p id="status-text">Cargando...</p>
+        </div>
+        <button class="btn-main" id="btn-listen" style="height: 60%;">
+            TOCA PARA DECIR TU DESTINO
+        </button>
+    </section>
+
+    <section id="screen-nav" class="screen">
+        <video id="camera-feed" autoplay playsinline></video>
+        <div class="info-panel">
+            <p id="nav-instruction">Caminando hacia el destino...</p>
+            <p style="font-size: 1rem;">(Simulación de detección activa)</p>
+        </div>
+        <button class="btn-main" style="height: 20%; background: red; color: white;" onclick="location.reload()">
+            CANCELAR
+        </button>
+    </section>
+
+    <script>
+        const synth = window.speechSynthesis;
+        let recognition;
+
+        // Configuración de Reconocimiento de Voz
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.continuous = false;
+        }
+
+        function speak(text) {
+            synth.cancel(); // Detener cualquier audio previo
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'es-ES';
+            synth.speak(utterance);
+        }
+
+        // --- FLUJO DE LA APP ---
+
+        window.onload = () => {
+            speak("Bienvenido. Toca la parte superior para registrarte o la inferior para iniciar sesión.");
+        };
+
+        function handleAuth(type) {
+            speak(`Has seleccionado ${type}. Accediendo al sistema.`);
+            setTimeout(() => {
+                showScreen('screen-destination');
+                initDestinationPhase();
+            }, 2000);
+        }
+
+        function initDestinationPhase() {
+            const msg = "¿A dónde quieres ir hoy? Toca el centro de la pantalla y dime el lugar.";
+            document.getElementById('status-text').innerText = msg;
+            speak(msg);
+
+            document.getElementById('btn-listen').onclick = () => {
+                if (!recognition) {
+                    alert("Reconocimiento de voz no soportado en este navegador.");
+                    return;
+                }
+                speak("Te escucho.");
+                recognition.start();
+            };
+        }
+
+        if (recognition) {
+            recognition.onresult = (event) => {
+                const destino = event.results[0][0].transcript;
+                speak(`Entendido. Calculando ruta hacia ${destino}. Iniciando cámara.`);
+                setTimeout(() => {
+                    showScreen('screen-nav');
+                    startNavigation();
+                }, 3000);
+            };
+        }
+
+        async function startNavigation() {
+            // Activar Cámara
+            const video = document.getElementById('camera-feed');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "environment" } 
+                });
+                video.srcObject = stream;
+            } catch (err) {
+                speak("Error al acceder a la cámara.");
+            }
+
+            // Simulación de guía por voz
+            const instrucciones = [
+                "Camina recto por 20 metros.",
+                "Atención, semáforo a 5 metros. Está en rojo.",
+                "Semáforo en verde, puedes cruzar.",
+                "Gira a la derecha en 10 metros."
+            ];
+
+            let i = 0;
+            const interval = setInterval(() => {
+                if (i < instrucciones.length) {
+                    document.getElementById('nav-instruction').innerText = instrucciones[i];
+                    speak(instrucciones[i]);
+                    // Vibración del teléfono (solo funciona en Android con interacción previa)
+                    if (navigator.vibrate) navigator.vibrate(200);
+                    i++;
+                } else {
+                    clearInterval(interval);
+                    speak("Has llegado a tu destino.");
+                }
+            }, 6000);
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+    </script>
+</body>
+</html>
